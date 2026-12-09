@@ -10,32 +10,100 @@ def create_app(db_path="beauty_center.db"):
 
     @app.route("/")
     def index():
-        return jsonify({"message": "Güzellik Merkezi Yönetim Sistemi API Çalışıyor"})
+        return jsonify({"mesaj": "Guzellik Merkezi Sistemi Calisiyor"}), 200
+
+
+    @app.route("/services", methods=["GET"])
+    def get_services():
+        conn = get_db_connection(app.config["DB_PATH"])
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, name, duration_minutes, price FROM services WHERE is_active = 1")
+        rows = cursor.fetchall()
+        conn.close()
+
+        hizmet_listesi = []
+        for row in rows:
+            hizmet_listesi.append({
+                "id": row["id"],
+                "name": row["name"],
+                "duration_minutes": row["duration_minutes"],
+                "price": row["price"]
+            })
+        return jsonify(hizmet_listesi), 200
 
     @app.route("/services", methods=["POST"])
     def add_service():
         data = request.get_json()
+        if not data:
+            return jsonify({"hata": "JSON verisi gonderilmedi"}), 400
+
         name = data.get("name")
         duration = data.get("duration_minutes")
         price = data.get("price")
 
         if not name or duration is None or price is None:
-            return jsonify({"error": "Eksik bilgi girdiniz"}), 400
+            return jsonify({"hata": "Tum alanlar zorunludur"}), 400
         if duration <= 0 or price < 0:
-            return jsonify({"error": "Süre 0'dan büyük, fiyat 0 veya pozitif olmalıdır"}), 400
+            return jsonify({"hata": "Sure 0'dan buyuk, fiyat en az 0 olmalidir"}), 400
 
         conn = get_db_connection(app.config["DB_PATH"])
-        cur = conn.cursor()
-        cur.execute(
+        cursor = conn.cursor()
+        cursor.execute(
             "INSERT INTO services (name, duration_minutes, price) VALUES (?, ?, ?)",
             (name, duration, price),
         )
         conn.commit()
-        service_id = cur.lastrowid
+        yeni_id = cursor.lastrowid
         conn.close()
 
-        return jsonify({"id": service_id, "name": name}), 201
+        return jsonify({"id": yeni_id, "name": name, "mesaj": "Hizmet eklendi"}), 201
 
+    @app.route("/services/<int:service_id>", methods=["PUT"])
+    def update_service(service_id):
+        data = request.get_json()
+        if not data:
+            return jsonify({"hata": "JSON verisi gonderilmedi"}), 400
+
+        name = data.get("name")
+        duration = data.get("duration_minutes")
+        price = data.get("price")
+
+        if not name or duration is None or price is None:
+            return jsonify({"hata": "Tum alanlar zorunludur"}), 400
+        if duration <= 0 or price < 0:
+            return jsonify({"hata": "Sure 0'dan buyuk, fiyat en az 0 olmalidir"}), 400
+
+        conn = get_db_connection(app.config["DB_PATH"])
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE services SET name = ?, duration_minutes = ?, price = ? WHERE id = ? AND is_active = 1",
+            (name, duration, price, service_id),
+        )
+        conn.commit()
+        etkilenen_satir = cursor.rowcount
+        conn.close()
+
+        if etkilenen_satir == 0:
+            return jsonify({"hata": "Guncellenecek hizmet bulunamadi"}), 404
+        return jsonify({"id": service_id, "name": name, "mesaj": "Hizmet guncellendi"}), 200
+
+    @app.route("/services/<int:service_id>", methods=["DELETE"])
+    def delete_service(service_id):
+        conn = get_db_connection(app.config["DB_PATH"])
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE services SET is_active = 0 WHERE id = ? AND is_active = 1",
+            (service_id,),
+        )
+        conn.commit()
+        etkilenen_satir = cursor.rowcount
+        conn.close()
+
+        if etkilenen_satir == 0:
+            return jsonify({"hata": "Silinecek hizmet bulunamadi"}), 404
+        return jsonify({"mesaj": "Hizmet pasife alindi"}), 200
+
+    
     @app.route("/appointments", methods=["POST"])
     def create_appointment():
         data = request.get_json()
@@ -67,12 +135,10 @@ def create_app(db_path="beauty_center.db"):
         end_dt = start_dt + timedelta(minutes=service["duration_minutes"])
         end_str = end_dt.strftime("%Y-%m-%d %H:%M")
 
-        # Mesai saatleri kontrolu (09:00 - 18:00)
         if start_dt.date() != end_dt.date() or start_dt.time() < time(9, 0) or end_dt.time() > time(18, 0):
             conn.close()
             return jsonify({"error": "Randevular 09:00 ile 18:00 arasinda olmali"}), 400
 
-        # Uzmanin ayni saatte baska randevusu var mi kontrol et
         cur.execute(
             """
             SELECT id FROM appointments
