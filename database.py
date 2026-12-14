@@ -11,9 +11,9 @@ def get_db_connection(db_path=DB_NAME):
 
 def init_db(db_path=DB_NAME):
     conn = get_db_connection(db_path)
-    cursor = conn.cursor()
+    cur = conn.cursor()
 
-    cursor.execute("""
+    cur.execute("""
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
@@ -23,7 +23,7 @@ def init_db(db_path=DB_NAME):
         )
     """)
 
-    cursor.execute("""
+    cur.execute("""
         CREATE TABLE IF NOT EXISTS services (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
@@ -33,15 +33,17 @@ def init_db(db_path=DB_NAME):
         )
     """)
 
-    cursor.execute("""
+    cur.execute("""
         CREATE TABLE IF NOT EXISTS appointments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             customer_id INTEGER NOT NULL,
+            staff_id INTEGER NOT NULL,
             service_id INTEGER NOT NULL,
             start_time TEXT NOT NULL,
             end_time TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'pending',
             FOREIGN KEY (customer_id) REFERENCES users (id),
+            FOREIGN KEY (staff_id) REFERENCES users (id),
             FOREIGN KEY (service_id) REFERENCES services (id)
         )
     """)

@@ -1,3 +1,4 @@
+from datetime import datetime, time, timedelta
 from flask import Flask, jsonify, request
 from database import get_db_connection, init_db
 
@@ -11,11 +12,11 @@ def create_app(db_path="beauty_center.db"):
     def index():
         return jsonify({"mesaj": "Guzellik Merkezi Sistemi Calisiyor"}), 200
 
+
     @app.route("/services", methods=["GET"])
     def get_services():
         conn = get_db_connection(app.config["DB_PATH"])
         cursor = conn.cursor()
-
         cursor.execute("SELECT id, name, duration_minutes, price FROM services WHERE is_active = 1")
         rows = cursor.fetchall()
         conn.close()
@@ -28,7 +29,6 @@ def create_app(db_path="beauty_center.db"):
                 "duration_minutes": row["duration_minutes"],
                 "price": row["price"]
             })
-
         return jsonify(hizmet_listesi), 200
 
     @app.route("/services", methods=["POST"])
@@ -43,7 +43,6 @@ def create_app(db_path="beauty_center.db"):
 
         if not name or duration is None or price is None:
             return jsonify({"hata": "Tum alanlar zorunludur"}), 400
-
         if duration <= 0 or price < 0:
             return jsonify({"hata": "Sure 0'dan buyuk, fiyat en az 0 olmalidir"}), 400
 
@@ -71,7 +70,6 @@ def create_app(db_path="beauty_center.db"):
 
         if not name or duration is None or price is None:
             return jsonify({"hata": "Tum alanlar zorunludur"}), 400
-
         if duration <= 0 or price < 0:
             return jsonify({"hata": "Sure 0'dan buyuk, fiyat en az 0 olmalidir"}), 400
 
@@ -87,14 +85,12 @@ def create_app(db_path="beauty_center.db"):
 
         if etkilenen_satir == 0:
             return jsonify({"hata": "Guncellenecek hizmet bulunamadi"}), 404
-
         return jsonify({"id": service_id, "name": name, "mesaj": "Hizmet guncellendi"}), 200
 
     @app.route("/services/<int:service_id>", methods=["DELETE"])
     def delete_service(service_id):
         conn = get_db_connection(app.config["DB_PATH"])
         cursor = conn.cursor()
-
         cursor.execute(
             "UPDATE services SET is_active = 0 WHERE id = ? AND is_active = 1",
             (service_id,),
@@ -105,8 +101,74 @@ def create_app(db_path="beauty_center.db"):
 
         if etkilenen_satir == 0:
             return jsonify({"hata": "Silinecek hizmet bulunamadi"}), 404
-
         return jsonify({"mesaj": "Hizmet pasife alindi"}), 200
+
+    
+    @app.route("/appointments", methods=["POST"])
+    def create_appointment():
+        data = request.get_json()
+        customer_id = data.get("customer_id")
+        staff_id = data.get("staff_id")
+        service_id = data.get("service_id")
+        start_str = data.get("start_time")
+
+        if not customer_id or not staff_id or not service_id or not start_str:
+            return jsonify({"error": "Eksik randevu bilgisi"}), 400
+
+        try:
+            start_dt = datetime.strptime(start_str, "%Y-%m-%d %H:%M")
+        except ValueError:
+            return jsonify({"error": "Tarih formati YYYY-MM-DD HH:MM olmali"}), 400
+
+        if start_dt <= datetime.now():
+            return jsonify({"error": "Gecmis tarihe randevu alinamaz"}), 400
+
+        conn = get_db_connection(app.config["DB_PATH"])
+        cur = conn.cursor()
+
+        cur.execute("SELECT duration_minutes FROM services WHERE id = ? AND is_active = 1", (service_id,))
+        service = cur.fetchone()
+        if not service:
+            conn.close()
+            return jsonify({"error": "Hizmet bulunamadi"}), 404
+
+        end_dt = start_dt + timedelta(minutes=service["duration_minutes"])
+        end_str = end_dt.strftime("%Y-%m-%d %H:%M")
+
+        if start_dt.date() != end_dt.date() or start_dt.time() < time(9, 0) or end_dt.time() > time(18, 0):
+            conn.close()
+            return jsonify({"error": "Randevular 09:00 ile 18:00 arasinda olmali"}), 400
+
+        cur.execute(
+            """
+            SELECT id FROM appointments
+            WHERE staff_id = ? AND status != 'cancelled'
+            AND start_time < ? AND end_time > ?
+            """,
+            (staff_id, end_str, start_str),
+        )
+        if cur.fetchone():
+            conn.close()
+            return jsonify({"error": "Uzman bu saatte dolu"}), 409
+
+        cur.execute(
+            """
+            INSERT INTO appointments (customer_id, staff_id, service_id, start_time, end_time)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (customer_id, staff_id, service_id, start_str, end_str),
+        )
+        conn.commit()
+        new_id = cur.lastrowid
+        conn.close()
+
+        return jsonify({
+            "id": new_id,
+            "staff_id": staff_id,
+            "start_time": start_str,
+            "end_time": end_str,
+            "status": "pending",
+        }), 201
 
     return app
 
