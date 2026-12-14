@@ -170,6 +170,23 @@ def create_app(db_path="beauty_center.db"):
             "status": "pending",
         }), 201
 
+    @app.route("/staff", methods=["GET"])
+    def get_staff():
+        conn = get_db_connection(app.config["DB_PATH"])
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, full_name, specialty FROM staff WHERE is_active = 1")
+        rows = cursor.fetchall()
+        conn.close()
+
+        personel_listesi = []
+        for row in rows:
+            personel_listesi.append({
+                "id": row["id"],
+                "full_name": row["full_name"],
+                "specialty": row["specialty"]
+            })
+        return jsonify(personel_listesi), 200
+
     return app
 
 
