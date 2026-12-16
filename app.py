@@ -216,6 +216,44 @@ def create_app(db_path="beauty_center.db"):
             "mesaj": "Personel eklendi"
         }), 201
     
+    @app.route("/staff/<int:staff_id>/services", methods=["POST"])
+    def assign_service_to_staff(staff_id):
+        data = request.get_json()
+        if not data or not data.get("service_id"):
+            return jsonify({"hata": "service_id zorunludur"}), 400
+
+        service_id = data.get("service_id")
+        conn = get_db_connection(app.config["DB_PATH"])
+        cursor = conn.cursor()
+
+        
+        cursor.execute("SELECT specialty FROM staff WHERE id = ? AND is_active = 1", (staff_id,))
+        staff = cursor.fetchone()
+        if not staff:
+            conn.close()
+            return jsonify({"hata": "Personel bulunamadi"}), 404
+
+        
+        cursor.execute("SELECT name FROM services WHERE id = ? AND is_active = 1", (service_id,))
+        service = cursor.fetchone()
+        if not service:
+            conn.close()
+            return jsonify({"hata": "Hizmet bulunamadi"}), 404
+
+        
+        if staff["specialty"].lower() not in service["name"].lower():
+            conn.close()
+            return jsonify({"hata": "Personelin uzmanlik alani bu hizmet icin uygun degil"}), 400
+
+        
+        cursor.execute(
+            "INSERT OR IGNORE INTO staff_services (staff_id, service_id) VALUES (?, ?)",
+            (staff_id, service_id),
+        )
+        conn.commit()
+        conn.close()
+
+        return jsonify({"mesaj": "Hizmet personele basariyla atandi"}), 201
     return app
 
 
