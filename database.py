@@ -34,17 +34,31 @@ def init_db(db_path=DB_NAME):
     """)
 
     cur.execute("""
+        CREATE TABLE IF NOT EXISTS customer_packages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            customer_id INTEGER NOT NULL,
+            service_id INTEGER NOT NULL,
+            total_sessions INTEGER NOT NULL,
+            remaining_sessions INTEGER NOT NULL,
+            FOREIGN KEY (customer_id) REFERENCES users (id),
+            FOREIGN KEY (service_id) REFERENCES services (id)
+        )
+    """)
+
+    cur.execute("""
         CREATE TABLE IF NOT EXISTS appointments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             customer_id INTEGER NOT NULL,
             staff_id INTEGER NOT NULL,
             service_id INTEGER NOT NULL,
+            package_id INTEGER,
             start_time TEXT NOT NULL,
             end_time TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'pending',
             FOREIGN KEY (customer_id) REFERENCES users (id),
             FOREIGN KEY (staff_id) REFERENCES users (id),
-            FOREIGN KEY (service_id) REFERENCES services (id)
+            FOREIGN KEY (service_id) REFERENCES services (id),
+            FOREIGN KEY (package_id) REFERENCES customer_packages (id)
         )
     """)
 

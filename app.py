@@ -10,106 +10,138 @@ def create_app(db_path="beauty_center.db"):
 
     @app.route("/")
     def index():
-        return jsonify({"mesaj": "Guzellik Merkezi Sistemi Calisiyor"}), 200
-
+        return jsonify({"message": "Güzellik Merkezi Yönetim Sistemi API Çalışıyor"})
 
     @app.route("/services", methods=["GET"])
     def get_services():
         conn = get_db_connection(app.config["DB_PATH"])
-        cursor = conn.cursor()
-        cursor.execute("SELECT id, name, duration_minutes, price FROM services WHERE is_active = 1")
-        rows = cursor.fetchall()
+        cur = conn.cursor()
+        cur.execute("SELECT id, name, duration_minutes, price, is_active FROM services WHERE is_active = 1")
+        rows = [dict(row) for row in cur.fetchall()]
         conn.close()
-
-        hizmet_listesi = []
-        for row in rows:
-            hizmet_listesi.append({
-                "id": row["id"],
-                "name": row["name"],
-                "duration_minutes": row["duration_minutes"],
-                "price": row["price"]
-            })
-        return jsonify(hizmet_listesi), 200
+        return jsonify(rows), 200
 
     @app.route("/services", methods=["POST"])
     def add_service():
         data = request.get_json()
-        if not data:
-            return jsonify({"hata": "JSON verisi gonderilmedi"}), 400
-
         name = data.get("name")
         duration = data.get("duration_minutes")
         price = data.get("price")
 
         if not name or duration is None or price is None:
-            return jsonify({"hata": "Tum alanlar zorunludur"}), 400
+            return jsonify({"error": "Eksik bilgi girdiniz"}), 400
         if duration <= 0 or price < 0:
-            return jsonify({"hata": "Sure 0'dan buyuk, fiyat en az 0 olmalidir"}), 400
+            return jsonify({"error": "Süre 0'dan büyük, fiyat 0 veya pozitif olmalıdır"}), 400
 
         conn = get_db_connection(app.config["DB_PATH"])
-        cursor = conn.cursor()
-        cursor.execute(
+        cur = conn.cursor()
+        cur.execute(
             "INSERT INTO services (name, duration_minutes, price) VALUES (?, ?, ?)",
             (name, duration, price),
         )
         conn.commit()
-        yeni_id = cursor.lastrowid
+        service_id = cur.lastrowid
         conn.close()
 
-        return jsonify({"id": yeni_id, "name": name, "mesaj": "Hizmet eklendi"}), 201
+        return jsonify({"id": service_id, "name": name}), 201
 
     @app.route("/services/<int:service_id>", methods=["PUT"])
     def update_service(service_id):
         data = request.get_json()
-        if not data:
-            return jsonify({"hata": "JSON verisi gonderilmedi"}), 400
-
         name = data.get("name")
         duration = data.get("duration_minutes")
         price = data.get("price")
 
         if not name or duration is None or price is None:
-            return jsonify({"hata": "Tum alanlar zorunludur"}), 400
+            return jsonify({"error": "Eksik bilgi girdiniz"}), 400
         if duration <= 0 or price < 0:
-            return jsonify({"hata": "Sure 0'dan buyuk, fiyat en az 0 olmalidir"}), 400
+            return jsonify({"error": "Süre 0'dan büyük, fiyat 0 veya pozitif olmalıdır"}), 400
 
         conn = get_db_connection(app.config["DB_PATH"])
-        cursor = conn.cursor()
-        cursor.execute(
-            "UPDATE services SET name = ?, duration_minutes = ?, price = ? WHERE id = ? AND is_active = 1",
+        cur = conn.cursor()
+        cur.execute("SELECT id FROM services WHERE id = ?", (service_id,))
+        if not cur.fetchone():
+            conn.close()
+            return jsonify({"error": "Hizmet bulunamadi"}), 404
+
+        cur.execute(
+            "UPDATE services SET name = ?, duration_minutes = ?, price = ? WHERE id = ?",
             (name, duration, price, service_id),
         )
         conn.commit()
-        etkilenen_satir = cursor.rowcount
         conn.close()
-
-        if etkilenen_satir == 0:
-            return jsonify({"hata": "Guncellenecek hizmet bulunamadi"}), 404
-        return jsonify({"id": service_id, "name": name, "mesaj": "Hizmet guncellendi"}), 200
+        return jsonify({"id": service_id, "name": name, "duration_minutes": duration, "price": price}), 200
 
     @app.route("/services/<int:service_id>", methods=["DELETE"])
     def delete_service(service_id):
         conn = get_db_connection(app.config["DB_PATH"])
-        cursor = conn.cursor()
-        cursor.execute(
-            "UPDATE services SET is_active = 0 WHERE id = ? AND is_active = 1",
-            (service_id,),
+        cur = conn.cursor()
+        cur.execute("SELECT id FROM services WHERE id = ?", (service_id,))
+        if not cur.fetchone():
+            conn.close()
+            return jsonify({"error": "Hizmet bulunamadi"}), 404
+
+        cur.execute("UPDATE services SET is_active = 0 WHERE id = ?", (service_id,))
+        conn.commit()
+        conn.close()
+        return jsonify({"message": "Hizmet pasife alindi"}), 200
+
+    @app.route("/packages", methods=["POST"])
+    def create_package():
+        data = request.get_json()
+        customer_id = data.get("customer_id")
+        service_id = data.get("service_id")
+        total_sessions = data.get("total_sessions")
+
+        if not customer_id or not service_id or total_sessions is None:
+            return jsonify({"error": "Eksik paket bilgisi"}), 400
+        if total_sessions <= 0:
+            return jsonify({"error": "Seans sayisi en az 1 olmali"}), 400
+
+        conn = get_db_connection(app.config["DB_PATH"])
+        cur = conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO customer_packages (customer_id, service_id, total_sessions, remaining_sessions)
+            VALUES (?, ?, ?, ?)
+            """,
+            (customer_id, service_id, total_sessions, total_sessions),
         )
         conn.commit()
-        etkilenen_satir = cursor.rowcount
+        pkg_id = cur.lastrowid
         conn.close()
 
-        if etkilenen_satir == 0:
-            return jsonify({"hata": "Silinecek hizmet bulunamadi"}), 404
-        return jsonify({"mesaj": "Hizmet pasife alindi"}), 200
+        return jsonify({
+            "id": pkg_id,
+            "customer_id": customer_id,
+            "service_id": service_id,
+            "total_sessions": total_sessions,
+            "remaining_sessions": total_sessions,
+        }), 201
 
-    
+    @app.route("/customers/<int:customer_id>/packages", methods=["GET"])
+    def get_customer_packages(customer_id):
+        conn = get_db_connection(app.config["DB_PATH"])
+        cur = conn.cursor()
+        cur.execute(
+            """
+            SELECT id, customer_id, service_id, total_sessions, remaining_sessions
+            FROM customer_packages
+            WHERE customer_id = ?
+            """,
+            (customer_id,),
+        )
+        rows = [dict(row) for row in cur.fetchall()]
+        conn.close()
+        return jsonify(rows), 200
+
     @app.route("/appointments", methods=["POST"])
     def create_appointment():
         data = request.get_json()
         customer_id = data.get("customer_id")
         staff_id = data.get("staff_id")
         service_id = data.get("service_id")
+        package_id = data.get("package_id")
         start_str = data.get("start_time")
 
         if not customer_id or not staff_id or not service_id or not start_str:
@@ -125,6 +157,19 @@ def create_app(db_path="beauty_center.db"):
 
         conn = get_db_connection(app.config["DB_PATH"])
         cur = conn.cursor()
+
+        if package_id is not None:
+            cur.execute(
+                "SELECT * FROM customer_packages WHERE id = ? AND customer_id = ?",
+                (package_id, customer_id),
+            )
+            pkg = cur.fetchone()
+            if not pkg:
+                conn.close()
+                return jsonify({"error": "Paket bulunamadi"}), 404
+            if pkg["remaining_sessions"] <= 0:
+                conn.close()
+                return jsonify({"error": "Pakette kalan seans hakki kalmamis"}), 400
 
         cur.execute("SELECT duration_minutes FROM services WHERE id = ? AND is_active = 1", (service_id,))
         service = cur.fetchone()
@@ -153,10 +198,10 @@ def create_app(db_path="beauty_center.db"):
 
         cur.execute(
             """
-            INSERT INTO appointments (customer_id, staff_id, service_id, start_time, end_time)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO appointments (customer_id, staff_id, service_id, package_id, start_time, end_time)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (customer_id, staff_id, service_id, start_str, end_str),
+            (customer_id, staff_id, service_id, package_id, start_str, end_str),
         )
         conn.commit()
         new_id = cur.lastrowid
@@ -165,10 +210,67 @@ def create_app(db_path="beauty_center.db"):
         return jsonify({
             "id": new_id,
             "staff_id": staff_id,
+            "package_id": package_id,
             "start_time": start_str,
             "end_time": end_str,
             "status": "pending",
         }), 201
+
+    @app.route("/appointments/<int:appointment_id>/status", methods=["PATCH"])
+    def update_appointment_status(appointment_id):
+        data = request.get_json()
+        new_status = data.get("status")
+
+        if new_status not in ("pending", "completed", "cancelled"):
+            return jsonify({"error": "Gecersiz randevu durumu"}), 400
+
+        conn = get_db_connection(app.config["DB_PATH"])
+        cur = conn.cursor()
+
+        cur.execute("SELECT * FROM appointments WHERE id = ?", (appointment_id,))
+        appt = cur.fetchone()
+        if not appt:
+            conn.close()
+            return jsonify({"error": "Randevu bulunamadi"}), 404
+
+        if appt["status"] == "completed":
+            conn.close()
+            return jsonify({"error": "Tamamlanmis randevu tekrar guncellenemez"}), 400
+
+        cur.execute("UPDATE appointments SET status = ? WHERE id = ?", (new_status, appointment_id))
+
+        remaining = None
+        if new_status == "completed":
+            if appt["package_id"] is not None:
+                cur.execute(
+                    "SELECT id, remaining_sessions FROM customer_packages WHERE id = ? AND remaining_sessions > 0",
+                    (appt["package_id"],),
+                )
+            else:
+                cur.execute(
+                    """
+                    SELECT id, remaining_sessions FROM customer_packages
+                    WHERE customer_id = ? AND service_id = ? AND remaining_sessions > 0
+                    ORDER BY id ASC LIMIT 1
+                    """,
+                    (appt["customer_id"], appt["service_id"]),
+                )
+            pkg = cur.fetchone()
+            if pkg:
+                remaining = pkg["remaining_sessions"] - 1
+                cur.execute(
+                    "UPDATE customer_packages SET remaining_sessions = ? WHERE id = ?",
+                    (remaining, pkg["id"]),
+                )
+
+        conn.commit()
+        conn.close()
+
+        return jsonify({
+            "id": appointment_id,
+            "status": new_status,
+            "remaining_sessions": remaining,
+        }), 200
 
     return app
 
