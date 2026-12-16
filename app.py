@@ -187,6 +187,35 @@ def create_app(db_path="beauty_center.db"):
             })
         return jsonify(personel_listesi), 200
 
+    @app.route("/staff", methods=["POST"])
+    def add_staff():
+        data = request.get_json()
+        if not data:
+            return jsonify({"hata": "JSON verisi gonderilmedi"}), 400
+
+        full_name = data.get("full_name")
+        specialty = data.get("specialty")
+
+        if not full_name or not specialty:
+            return jsonify({"hata": "Ad soyad ve uzmanlik alani zorunludur"}), 400
+
+        conn = get_db_connection(app.config["DB_PATH"])
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO staff (full_name, specialty) VALUES (?, ?)",
+            (full_name, specialty),
+        )
+        conn.commit()
+        yeni_id = cursor.lastrowid
+        conn.close()
+
+        return jsonify({
+            "id": yeni_id,
+            "full_name": full_name,
+            "specialty": specialty,
+            "mesaj": "Personel eklendi"
+        }), 201
+    
     return app
 
 
