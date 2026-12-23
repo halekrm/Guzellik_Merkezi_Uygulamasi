@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>Randevu Al - Güzellik Merkezi</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 40px; }
+        .box { max-width: 400px; border: 1px solid #ddd; padding: 20px; border-radius: 6px; }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <h2>Randevu Oluştur</h2>
+        <p><strong>Seçilen Hizmet:</strong> {{ service["name"] }}</p>
+        <p><strong>Süre:</strong> {{ service["duration"] }} dk</p>
+        <p><strong>Fiyat:</strong> {{ service["price"] }} TL</p>
+        <p><a href="/">← Hizmetlere Dön</a> | <a href="/logout">Çıkış Yap</a></p>
+    </div>
+</body>
+</html>
