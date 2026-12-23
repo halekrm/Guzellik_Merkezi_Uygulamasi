@@ -1,6 +1,6 @@
 from datetime import datetime, time, timedelta
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, render_template, request
 
 from database import get_db_connection, init_db
 
@@ -10,7 +10,6 @@ def create_app(db_path="beauty_center.db"):
     app.config["DB_PATH"] = db_path
     init_db(db_path)
 
-    @app.route("/")
     def index():
         return jsonify({"message": "Güzellik Merkezi Yönetim Sistemi API Çalışıyor"})
 
@@ -358,6 +357,76 @@ def create_app(db_path="beauty_center.db"):
         conn.close()
 
         return jsonify({"mesaj": "Hizmet personele basariyla atandi"}), 201
+
+    @app.route("/", methods=["GET"])
+    def home():
+        conn = get_db_connection(app.config["DB_PATH"])
+        services = conn.execute("""
+            SELECT 
+                s.id,
+                s.name,
+                s.price,
+                s.duration_minutes AS duration,
+                ROUND(AVG(r.rating), 1) AS avg_rating,
+                COUNT(r.id) AS review_count
+            FROM services s
+            LEFT JOIN reviews r ON s.id = r.service_id
+            GROUP BY s.id
+        """).fetchall()
+
+        reviews = conn.execute("""
+            SELECT r.id, r.rating, r.comment, r.created_at, s.name AS service_name
+            FROM reviews r
+            JOIN services s ON r.service_id = s.id
+            ORDER BY r.created_at DESC
+        """).fetchall()
+        conn.close()
+
+        return render_template("index.html", services=services, reviews=reviews)
+
+    @app.route("/api/reviews", methods=["GET"])
+    def list_reviews():
+        conn = get_db_connection(app.config["DB_PATH"])
+        rows = conn.execute("""
+            SELECT id, user_id, service_id, rating, comment, created_at
+            FROM reviews
+            ORDER BY created_at DESC
+        """).fetchall()
+        conn.close()
+        return jsonify([dict(row) for row in rows]), 200
+
+    @app.route("/api/reviews", methods=["POST"])
+    def create_review():
+        data = request.get_json() or {}
+        service_id = data.get("service_id")
+        rating = data.get("rating")
+        comment = data.get("comment", "").strip()
+        user_id = data.get("user_id")
+
+        if not service_id or rating is None:
+            return jsonify({"error": "service_id ve rating zorunludur"}), 400
+
+        if not isinstance(rating, int) or not (1 <= rating <= 5):
+            return jsonify({"error": "rating 1 ile 5 arasinda tam sayi olmalidir"}), 400
+
+        conn = get_db_connection(app.config["DB_PATH"])
+        service = conn.execute(
+            "SELECT id FROM services WHERE id = ?", (service_id,)
+        ).fetchone()
+        if not service:
+            conn.close()
+            return jsonify({"error": "Hizmet bulunamadi"}), 404
+
+        cursor = conn.execute(
+            "INSERT INTO reviews (user_id, service_id, rating, comment) VALUES (?, ?, ?, ?)",
+            (user_id, service_id, rating, comment),
+        )
+        conn.commit()
+        new_id = cursor.lastrowid
+        conn.close()
+
+        return jsonify({"id": new_id, "message": "Yorum eklendi"}), 201
+    
     return app
 
 

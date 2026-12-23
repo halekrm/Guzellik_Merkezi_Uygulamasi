@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>Güzellik Merkezi</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 30px; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 30px; }
+        th, td { border: 1px solid #ddd; padding: 10px; text-align: left; }
+        th { background-color: #f4f4f4; }
+        .btn { background-color: #d63384; color: white; padding: 6px 12px; text-decoration: none; border-radius: 4px; }
+        .star { color: #f59e0b; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>Güzellik Merkezi — Hizmetler ve Puanlar</h1>
+
+    <h2>Hizmetlerimiz</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Hizmet Adı</th>
+                <th>Süre (dk)</th>
+                <th>Fiyat (TL)</th>
+                <th>Ortalama Puan</th>
+                <th>İşlem</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for service in services %}
+            <tr>
+                <td>{{ service["name"] }}</td>
+                <td>{{ service["duration"] }}</td>
+                <td>{{ service["price"] }}</td>
+                <td>
+                    {% if service["avg_rating"] %}
+                        <span class="star">★ {{ service["avg_rating"] }}</span> ({{ service["review_count"] }} yorum)
+                    {% else %}
+                        Henüz puan yok
+                    {% endif %}
+                </td>
+                <td>
+                    <a class="btn" href="/randevu-al/{{ service['id'] }}">Randevu Al</a>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="5">Henüz hizmet eklenmedi.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h2>Müşteri Yorumları</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Hizmet</th>
+                <th>Puan</th>
+                <th>Yorum</th>
+                <th>Tarih</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for review in reviews %}
+            <tr>
+                <td>{{ review["service_name"] }}</td>
+                <td><span class="star">★ {{ review["rating"] }}/5</span></td>
+                <td>{{ review["comment"] }}</td>
+                <td>{{ review["created_at"] }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="4">Henüz yorum yapılmadı.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</body>
+</html>
