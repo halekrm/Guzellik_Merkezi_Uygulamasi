@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>Giriş Yap - Güzellik Merkezi</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 40px; }
+        form { max-width: 320px; display: flex; flex-direction: column; gap: 10px; }
+        input, button { padding: 8px; }
+        .error { color: #dc2626; }
+    </style>
+</head>
+<body>
+    <h2>Giriş Yap</h2>
+    {% if error %}
+        <p class="error">{{ error }}</p>
+    {% endif %}
+    <form method="POST" action="/login">
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <label>E-posta:</label>
+        <input type="email" name="email" required>
+        <label>Şifre:</label>
+        <input type="password" name="password" required>
+        <button type="submit">Giriş Yap</button>
+    </form>
+    <p><a href="/">Ana Sayfaya Dön</a></p>
+</body>
+</html>

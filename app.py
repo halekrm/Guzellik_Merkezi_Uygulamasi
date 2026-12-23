@@ -1,6 +1,6 @@
 from datetime import datetime, time, timedelta
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 
 from database import get_db_connection, init_db
 
@@ -10,8 +10,76 @@ def create_app(db_path="beauty_center.db"):
     app.config["DB_PATH"] = db_path
     init_db(db_path)
 
-    def index():
-        return jsonify({"message": "Güzellik Merkezi Yönetim Sistemi API Çalışıyor"})
+    
+    @app.route("/", methods=["GET"])
+    def home():
+        conn = get_db_connection(app.config["DB_PATH"])
+        services = conn.execute("""
+            SELECT 
+                s.id,
+                s.name,
+                s.price,
+                s.duration_minutes AS duration,
+                ROUND(AVG(r.rating), 1) AS avg_rating,
+                COUNT(r.id) AS review_count
+            FROM services s
+            LEFT JOIN reviews r ON s.id = r.service_id
+            WHERE s.is_active = 1
+            GROUP BY s.id
+        """).fetchall()
+
+        reviews = conn.execute("""
+            SELECT r.id, r.rating, r.comment, r.created_at, s.name AS service_name
+            FROM reviews r
+            JOIN services s ON r.service_id = s.id
+            ORDER BY r.created_at DESC
+        """).fetchall()
+        conn.close()
+
+        return render_template("index.html", services=services, reviews=reviews)
+
+    @app.route("/api/reviews", methods=["GET"])
+    def list_reviews():
+        conn = get_db_connection(app.config["DB_PATH"])
+        rows = conn.execute("""
+            SELECT id, user_id, service_id, rating, comment, created_at
+            FROM reviews
+            ORDER BY created_at DESC
+        """).fetchall()
+        conn.close()
+        return jsonify([dict(row) for row in rows]), 200
+
+    @app.route("/api/reviews", methods=["POST"])
+    def create_review():
+        data = request.get_json() or {}
+        service_id = data.get("service_id")
+        rating = data.get("rating")
+        comment = data.get("comment", "").strip()
+        user_id = data.get("user_id")
+
+        if not service_id or rating is None:
+            return jsonify({"error": "service_id ve rating zorunludur"}), 400
+
+        if not isinstance(rating, int) or not (1 <= rating <= 5):
+            return jsonify({"error": "rating 1 ile 5 arasinda tam sayi olmalidir"}), 400
+
+        conn = get_db_connection(app.config["DB_PATH"])
+        service = conn.execute(
+            "SELECT id FROM services WHERE id = ?", (service_id,)
+        ).fetchone()
+        if not service:
+            conn.close()
+            return jsonify({"error": "Hizmet bulunamadi"}), 404
+
+        cursor = conn.execute(
+            "INSERT INTO reviews (user_id, service_id, rating, comment) VALUES (?, ?, ?, ?)",
+            (user_id, service_id, rating, comment),
+        )
+        conn.commit()
+        new_id = cursor.lastrowid
+        conn.close()
+
+        return jsonify({"id": new_id, "message": "Yorum eklendi"}), 201
 
     @app.route("/services", methods=["GET"])
     def get_services():
@@ -357,76 +425,53 @@ def create_app(db_path="beauty_center.db"):
         conn.close()
 
         return jsonify({"mesaj": "Hizmet personele basariyla atandi"}), 201
+    app.secret_key = "gizli-anahtar-guzellik-merkezi"
 
-    @app.route("/", methods=["GET"])
-    def home():
-        conn = get_db_connection(app.config["DB_PATH"])
-        services = conn.execute("""
-            SELECT 
-                s.id,
-                s.name,
-                s.price,
-                s.duration_minutes AS duration,
-                ROUND(AVG(r.rating), 1) AS avg_rating,
-                COUNT(r.id) AS review_count
-            FROM services s
-            LEFT JOIN reviews r ON s.id = r.service_id
-            GROUP BY s.id
-        """).fetchall()
+    @app.route("/login", methods=["GET", "POST"])
+    def login_page():
+        next_url = request.args.get("next") or url_for("home")
+        error = None
 
-        reviews = conn.execute("""
-            SELECT r.id, r.rating, r.comment, r.created_at, s.name AS service_name
-            FROM reviews r
-            JOIN services s ON r.service_id = s.id
-            ORDER BY r.created_at DESC
-        """).fetchall()
-        conn.close()
+        if request.method == "POST":
+            email = request.form.get("email", "").strip()
+            password = request.form.get("password", "").strip()
+            next_url = request.form.get("next") or url_for("home")
 
-        return render_template("index.html", services=services, reviews=reviews)
+            conn = get_db_connection(app.config["DB_PATH"])
+            user = conn.execute(
+                "SELECT id, email, password FROM users WHERE email = ?",
+                (email,),
+            ).fetchone()
+            conn.close()
 
-    @app.route("/api/reviews", methods=["GET"])
-    def list_reviews():
-        conn = get_db_connection(app.config["DB_PATH"])
-        rows = conn.execute("""
-            SELECT id, user_id, service_id, rating, comment, created_at
-            FROM reviews
-            ORDER BY created_at DESC
-        """).fetchall()
-        conn.close()
-        return jsonify([dict(row) for row in rows]), 200
+            if user and user["password"] == password:
+                session["user_id"] = user["id"]
+                return redirect(next_url)
+            error = "E-posta veya şifre hatalı."
 
-    @app.route("/api/reviews", methods=["POST"])
-    def create_review():
-        data = request.get_json() or {}
-        service_id = data.get("service_id")
-        rating = data.get("rating")
-        comment = data.get("comment", "").strip()
-        user_id = data.get("user_id")
+        return render_template("login.html", next_url=next_url, error=error)
 
-        if not service_id or rating is None:
-            return jsonify({"error": "service_id ve rating zorunludur"}), 400
+    @app.route("/logout", methods=["GET"])
+    def logout():
+        session.clear()
+        return redirect(url_for("home"))
 
-        if not isinstance(rating, int) or not (1 <= rating <= 5):
-            return jsonify({"error": "rating 1 ile 5 arasinda tam sayi olmalidir"}), 400
+    @app.route("/randevu-al/<int:service_id>", methods=["GET"])
+    def randevu_al_page(service_id):
+        if "user_id" not in session:
+            return redirect(url_for("login_page", next=request.path))
 
         conn = get_db_connection(app.config["DB_PATH"])
         service = conn.execute(
-            "SELECT id FROM services WHERE id = ?", (service_id,)
+            "SELECT id, name, duration_minutes AS duration, price FROM services WHERE id = ?",
+            (service_id,),
         ).fetchone()
-        if not service:
-            conn.close()
-            return jsonify({"error": "Hizmet bulunamadi"}), 404
-
-        cursor = conn.execute(
-            "INSERT INTO reviews (user_id, service_id, rating, comment) VALUES (?, ?, ?, ?)",
-            (user_id, service_id, rating, comment),
-        )
-        conn.commit()
-        new_id = cursor.lastrowid
         conn.close()
 
-        return jsonify({"id": new_id, "message": "Yorum eklendi"}), 201
-    
+        if not service:
+            return "Hizmet bulunamadı", 404
+
+        return render_template("randevu.html", service=service)
     return app
 
 
