@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Güzellik Merkezi{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="navbar">
+        <div class="nav-container">
+            <a class="brand" href="{{ url_for('home') }}">Sazova Güzellik Merkezi</a>
+            <nav class="nav-links">
+                <a href="{{ url_for('home') }}">Ana Sayfa</a>
+                {% if session.get("user_id") %}
+                    <a class="btn btn-outline" href="{{ url_for('logout') }}">Çıkış Yap</a>
+                {% else %}
+                    <a class="btn" href="{{ url_for('login_page') }}">Giriş Yap</a>
+                {% endif %}
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="footer">
+        <p>© 2026 Güzellik Merkezi Yönetim Sistemi</p>
+    </footer>
+</body>
+</html>
