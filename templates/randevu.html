@@ -1,20 +1,44 @@
-<!DOCTYPE html>
-<html lang="tr">
-<head>
-    <meta charset="UTF-8">
-    <title>Randevu Al - Güzellik Merkezi</title>
-    <style>
-        body { font-family: Arial, sans-serif; margin: 40px; }
-        .box { max-width: 400px; border: 1px solid #ddd; padding: 20px; border-radius: 6px; }
-    </style>
-</head>
-<body>
-    <div class="box">
-        <h2>Randevu Oluştur</h2>
-        <p><strong>Seçilen Hizmet:</strong> {{ service["name"] }}</p>
-        <p><strong>Süre:</strong> {{ service["duration"] }} dk</p>
-        <p><strong>Fiyat:</strong> {{ service["price"] }} TL</p>
-        <p><a href="/">← Hizmetlere Dön</a> | <a href="/logout">Çıkış Yap</a></p>
+{% extends "base.html" %}
+
+{% block title %}Randevu Al - Güzellik Merkezi{% endblock %}
+
+{% block content %}
+<div style="min-height: 65vh; display: flex; align-items: center; justify-content: center; padding: 20px;">
+    <div style="width: 100%; max-width: 520px; background: #ffffff; padding: 32px; border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08); border: 1px solid #f0e6ea;">
+        <h2 style="margin-top: 0; margin-bottom: 18px; color: #333; text-align: center;">Randevu Oluştur</h2>
+
+        <div style="background: #fdf2f6; border: 1px solid #f3d6e0; border-radius: 10px; padding: 16px 20px; margin-bottom: 22px;">
+            <h3 style="margin: 0 0 8px 0; color: #9d3b58; font-size: 18px;">{{ service.name }}</h3>
+            <div style="display: flex; justify-content: space-between; font-size: 14px; color: #4b5563;">
+                <span><strong>Süre:</strong> {{ service.duration }} dakika</span>
+                <span><strong>Ücret:</strong> {{ service.price }} TL</span>
+            </div>
+        </div>
+
+        <form method="POST" action="{{ url_for('create_appointment') }}" style="display: flex; flex-direction: column; gap: 14px;">
+            <input type="hidden" name="service_id" value="{{ service.id }}">
+
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+                <label for="date" style="font-size: 14px; font-weight: 600; color: #444;">Tarih</label>
+                <input id="date" type="date" name="date" required
+                       style="padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;">
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+                <label for="time" style="font-size: 14px; font-weight: 600; color: #444;">Saat (09:00 - 18:00)</label>
+                <input id="time" type="time" name="time" min="09:00" max="18:00" required
+                       style="padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;">
+            </div>
+
+            <button type="submit"
+                    style="margin-top: 6px; padding: 12px; background-color: #c25975; color: #ffffff; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer;">
+                Randevuyu Onayla
+            </button>
+        </form>
+
+        <p style="margin-top: 18px; margin-bottom: 0; text-align: center; font-size: 14px;">
+            <a href="{{ url_for('home') }}" style="color: #6b7280; text-decoration: none;">← Ana Sayfaya Dön</a>
+        </p>
     </div>
-</body>
-</html>
+</div>
+{% endblock %}
