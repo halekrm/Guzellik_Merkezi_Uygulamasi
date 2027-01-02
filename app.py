@@ -9,8 +9,8 @@ def create_app(db_path="beauty_center.db"):
     app = Flask(__name__)
     app.config["DB_PATH"] = db_path
     init_db(db_path)
+    app.secret_key = "gizli-anahtar-guzellik-merkezi"
 
-    
     @app.route("/", methods=["GET"])
     def home():
         conn = get_db_connection(app.config["DB_PATH"])
@@ -386,7 +386,7 @@ def create_app(db_path="beauty_center.db"):
             "specialty": specialty,
             "mesaj": "Personel eklendi"
         }), 201
-    
+
     @app.route("/staff/<int:staff_id>/services", methods=["POST"])
     def assign_service_to_staff(staff_id):
         data = request.get_json()
@@ -397,26 +397,22 @@ def create_app(db_path="beauty_center.db"):
         conn = get_db_connection(app.config["DB_PATH"])
         cursor = conn.cursor()
 
-        
         cursor.execute("SELECT specialty FROM staff WHERE id = ? AND is_active = 1", (staff_id,))
         staff = cursor.fetchone()
         if not staff:
             conn.close()
             return jsonify({"hata": "Personel bulunamadi"}), 404
 
-        
         cursor.execute("SELECT name FROM services WHERE id = ? AND is_active = 1", (service_id,))
         service = cursor.fetchone()
         if not service:
             conn.close()
             return jsonify({"hata": "Hizmet bulunamadi"}), 404
 
-        
         if staff["specialty"].lower() not in service["name"].lower():
             conn.close()
             return jsonify({"hata": "Personelin uzmanlik alani bu hizmet icin uygun degil"}), 400
 
-        
         cursor.execute(
             "INSERT OR IGNORE INTO staff_services (staff_id, service_id) VALUES (?, ?)",
             (staff_id, service_id),
@@ -425,7 +421,6 @@ def create_app(db_path="beauty_center.db"):
         conn.close()
 
         return jsonify({"mesaj": "Hizmet personele basariyla atandi"}), 201
-    app.secret_key = "gizli-anahtar-guzellik-merkezi"
 
     @app.route("/login", methods=["GET", "POST"])
     def login_page():
@@ -472,6 +467,7 @@ def create_app(db_path="beauty_center.db"):
             return "Hizmet bulunamadı", 404
 
         return render_template("randevu.html", service=service)
+
     return app
 
 
